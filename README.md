@@ -1,142 +1,114 @@
-# ESAone: Training Medical Volumetric Super-Resolution Model in ONLY One Epoch
+# ESA<sup>one</sup>
 
-This repository provides the official **testing code** for ESAone, introduced in our ACM Multimedia 2026 paper:
+[**Training Medical Volumetric Super-Resolution Model in ONLY One Epoch**](https://doi.org/10.1145/3767308.3836085)  
+Luyang Cao, Jian Zhang, Zekun Li, Lei Qi, and Yinghuan Shi  
+**ACM Multimedia 2026**
 
-> **Training Medical Volumetric Super-Resolution Model in ONLY One Epoch**  
-> Luyang Cao, Jian Zhang, Zekun Li, Lei Qi, and Yinghuan Shi  
-> ACM International Conference on Multimedia (ACM MM), 2026
+[Setup](#setup) · [Data](#data) · [Testing](#testing) · [Training](#training) · [Results](#results) · [Citation](#citation)
 
-## Overview
+ESA<sup>one</sup> reconstructs missing MRI slices from three consecutive low-resolution slices. During one epoch of training, a teacher guided by the Segment Anything Model (SAM) transfers shape information to the student. Only the student is needed at inference.
 
-Existing medical volumetric super-resolution methods commonly require hundreds or even thousands of training epochs, limiting rapid adaptation in multi-center studies and time-critical medical scenarios. We identify slow shape reconstruction as a key bottleneck and use the strong shape representation capability of the Segment Anything Model (SAM) to guide early-stage reconstruction.
+![Figure 3. Training architecture with the student, teacher and frozen SAM encoder](assets/paper-fig3.png)
 
-ESAone achieves competitive high-resolution reconstruction in only **one epoch** through:
+## Setup
 
-- **Adaptive Shape Feature Extraction** for transferring anatomical shape priors from SAM.
-- **Cross-Axis Frequency Reconstruction** for modeling complementary axial, coronal, and sagittal information.
-- **Shape-Prior Distillation** for transferring shape-guided reconstruction knowledge.
-
-
-## Dependencies
-
-- Python 3.8+
-- PyTorch
-- torchvision
-- CUDA-enabled NVIDIA GPU
-- numpy
-- scipy
-- scikit-image
-- einops
-- matplotlib
-
-Example environment:
+Run the commands from the repository root with a CUDA-enabled NVIDIA GPU.
 
 ```bash
-conda create -n esaone python=3.8
+conda create -n esaone python=3.10 -y
 conda activate esaone
-pip install torch torchvision
-pip install numpy scipy scikit-image einops matplotlib
+python -m pip install -r requirements.txt
+export OMP_NUM_THREADS=1
 ```
 
-ESAone uses the ViT-B version of SAM. Download the corresponding checkpoint and place it at:
+## Data
+
+Use the Hammersmith Hospital subset of the [IXI Dataset](https://brain-development.org/ixi-dataset/). Store each 3D volume as a single `.npy` file in native array order with intensities in [0, 4095]. Use the same 150 training subjects and 35 disjoint test subjects across all three modalities.
 
 ```text
-../pretrain_model/sam_vit_b.pth
+data/IXI-HH/
+├── T1/
+│   ├── imagesTr/
+│   └── imagesTs/
+├── T2/
+│   ├── imagesTr/
+│   └── imagesTs/
+└── PD/
+    ├── imagesTr/
+    └── imagesTs/
 ```
 
-If it is stored elsewhere, update `sam_checkpoint` in `model_zoo/ESA/basic_model.py`.
-
-## Test Data
-
-Each test sample should be a pickle file containing an `image` field. The volume is expected in `[H, W, S]` order, where `S` is the slice dimension.
-
-Example layout:
-
-```text
-data/
-└── test/
-    ├── volume_001.pkl
-    ├── volume_002.pkl
-    └── ...
-```
-
-The current loader normalizes 12-bit intensity values and center-crops every volume to `256 × 256` in-plane resolution.
-
+Both scripts accept `--data-root` for a different dataset location. Testing requires only `imagesTs/`.
 
 ## Testing
 
-Before running the test, configure:
-
-- `gpu_id`: GPU index
-- `testdata_path`: directory containing test volumes
-- `ckpt_dir`: directory used for evaluation logs
-- `upscale`: through-plane upscaling factor
-- `lr_slice_patch`: number of low-resolution input slices
-- checkpoint path passed to `main()` in `test.py`
-
-Run:
+Place the student checkpoints in `weights/`, one per task (e.g. `weights/T2_x2.pth`). Each command evaluates one modality and scale.
 
 ```bash
-python test.py
+python test.py --task T1_x2
+python test.py --task T1_x4
+python test.py --task T1_x6
+
+python test.py --task T2_x2
+python test.py --task T2_x4
+python test.py --task T2_x6
+
+python test.py --task PD_x2
+python test.py --task PD_x4
+python test.py --task PD_x6
 ```
 
-The script performs sliding-window reconstruction along the through-plane direction and reports:
+Use `--weights` to select a different checkpoint and `--output` to save the metrics to a new JSON file.
 
-- volumetric PSNR
-- axial-plane SSIM (`x-y`)
-- coronal-plane SSIM (`x-z`)
-- sagittal-plane SSIM (`y-z`)
+## Training
 
-For an upscaling factor `r` and `N` low-resolution input slices, each reconstructed patch contains `(N - 1) × r + 1` high-resolution slices.
+Download the [SAM ViT-B checkpoint](https://github.com/facebookresearch/segment-anything#model-checkpoints) to `weights/sam_vit_b_01ec64.pth`. Each command trains a separate model for one epoch.
 
-## Model Configuration
+```bash
+python train.py --task T1_x2 --sam weights/sam_vit_b_01ec64.pth
+python train.py --task T1_x4 --sam weights/sam_vit_b_01ec64.pth
+python train.py --task T1_x6 --sam weights/sam_vit_b_01ec64.pth
 
-The default ESAone architecture is configured in `opt/ESA.json`:
+python train.py --task T2_x2 --sam weights/sam_vit_b_01ec64.pth
+python train.py --task T2_x4 --sam weights/sam_vit_b_01ec64.pth
+python train.py --task T2_x6 --sam weights/sam_vit_b_01ec64.pth
 
-```json
-{
-  "model": "i3net",
-  "kernel_size": 3,
-  "n_feats": 64,
-  "num_blocks": 16,
-  "res_scale": 1,
-  "head_num": 1,
-  "window_size": 16,
-  "win_num_sqrt": 16
-}
+python train.py --task PD_x2 --sam weights/sam_vit_b_01ec64.pth
+python train.py --task PD_x4 --sam weights/sam_vit_b_01ec64.pth
+python train.py --task PD_x6 --sam weights/sam_vit_b_01ec64.pth
 ```
 
-## Repository Structure
+Training saves the student checkpoint in `runs/<task>/`. For example, evaluate a newly trained T2 ×2 model with `--weights runs/T2_x2/T2_x2.pth`. Use `--output` to choose a new training directory for a repeated run.
 
-```text
-.
-├── data.py                         # Test-volume loader
-├── model_zoo/
-│   └── ESA/
-│       ├── basic_model.py          # ESAone architecture
-│       └── dct_util.py             # DCT/IDCT frequency operations
-├── opt/
-│   └── ESA.json                    # Model configuration
-├── segment_anything/               # SAM modules used by ESAone
-├── select_model.py                 # Model factory
-├── test.py                         # Volumetric testing entry point
-└── util_evaluation.py              # PSNR and SSIM metrics
-```
+## Results
+
+**IXI-HH after one epoch.** The values below are the ESA<sup>one</sup> results reported in Table 1 of the [paper](https://doi.org/10.1145/3767308.3836085).
+
+| Modality | Scale | PSNR (dB) | SSIM<sub>a</sub> | SSIM<sub>c</sub> | SSIM<sub>s</sub> |
+|:---|:---:|---:|---:|---:|---:|
+| T1 | ×2 | 48.64 | 0.9928 | 0.9925 | 0.9928 |
+| T1 | ×4 | 41.32 | 0.9671 | 0.9655 | 0.9656 |
+| T1 | ×6 | 38.86 | 0.9453 | 0.9434 | 0.9427 |
+| T2 | ×2 | 51.93 | 0.9962 | 0.9961 | 0.9962 |
+| T2 | ×4 | 43.67 | 0.9794 | 0.9777 | 0.9780 |
+| T2 | ×6 | 40.66 | 0.9634 | 0.9605 | 0.9608 |
+| PD | ×2 | 48.97 | 0.9945 | 0.9945 | 0.9946 |
+| PD | ×4 | 41.09 | 0.9744 | 0.9719 | 0.9724 |
+| PD | ×6 | 38.31 | 0.9560 | 0.9521 | 0.9527 |
 
 ## Citation
 
-If this repository is useful for your research, please cite:
-
 ```bibtex
 @inproceedings{cao2026esaone,
-  title     = {Training Medical Volumetric Super-Resolution Model in ONLY One Epoch},
+  title     = {Training Medical Volumetric Super-Resolution Model in {ONLY} One Epoch},
   author    = {Cao, Luyang and Zhang, Jian and Li, Zekun and Qi, Lei and Shi, Yinghuan},
-  booktitle = {Proceedings of the ACM International Conference on Multimedia},
-  year      = {2026}
+  booktitle = {Proceedings of the 34th ACM International Conference on Multimedia},
+  year      = {2026},
+  publisher = {ACM},
+  doi       = {10.1145/3767308.3836085}
 }
 ```
 
 ## Acknowledgements
 
-This project builds on the [Segment Anything Model (SAM)](https://github.com/facebookresearch/segment-anything). We thank the authors for making their work publicly available.
-
+We thank the [IXI project](https://brain-development.org/ixi-dataset/) and the authors of [Segment Anything](https://github.com/facebookresearch/segment-anything). 

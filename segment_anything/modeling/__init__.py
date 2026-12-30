@@ -1,10 +1,7 @@
-# Copyright (c) Meta Platforms, Inc. and affiliates.
-# All rights reserved.
+__copyright__ = "Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved."
+__license__ = "Apache-2.0"
+__notice__ = "Modified for ESAone. See segment_anything/LICENSE."
 
-# This source code is licensed under the license found in the
-# LICENSE file in the root directory of this source tree.
-
-# from .sam import Sam
 from .sam_model import Sam
 from .image_encoder import ImageEncoderViT
 from .mask_decoder import MaskDecoder

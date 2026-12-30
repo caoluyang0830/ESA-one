@@ -1,15 +1,5 @@
-# Copyright (c) Meta Platforms, Inc. and affiliates.
-# All rights reserved.
+__copyright__ = "Copyright (c) Meta Platforms, Inc. and affiliates. All rights reserved."
+__license__ = "Apache-2.0"
+__notice__ = "Modified for ESAone. See segment_anything/LICENSE."
 
-# This source code is licensed under the license found in the
-# LICENSE file in the root directory of this source tree.
-
-from .build_sam import (
-    build_sam,
-    build_sam_vit_h,
-    build_sam_vit_l,
-    build_sam_vit_b,
-    sam_model_registry,
-)
-from .predictor import SamPredictor
-from .automatic_mask_generator import SamAutomaticMaskGenerator
+from .build_sam import sam_model_registry
